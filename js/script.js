@@ -219,11 +219,21 @@ function setupHomePage() {
     }
 }
 
-// rooms page filter and details modal
-function setupRoomsPage() {
+// rooms page filter and details modal (CONNECTED TO MYSQL API)
+async function setupRoomsPage() {
     var container = document.getElementById("roomsContainer");
     if (!container) {
         return;
+    }
+
+    try {
+        var response = await fetch("api/get_rooms.php");
+        var result = await response.json();
+        if (result.success && result.rooms.length > 0) {
+            roomList = result.rooms;
+        }
+    } catch (error) {
+        console.error("Could not load rooms from database, using fallback list:", error);
     }
 
     var guestFilter = document.getElementById("guestFilter");
@@ -292,51 +302,17 @@ function setupRoomsPage() {
     displayRooms();
 }
 
-// booking page and front desk reservation manager
+// =========================================================================
+// BOOKING PAGE AND FRONT DESK RESERVATION MANAGER (CONNECTED TO MYSQL API)
+// =========================================================================
 function setupBookingPage() {
     var bookingForm = document.getElementById("bookingForm");
     if (!bookingForm) {
         return;
     }
 
-    var storageKey = "hotelReservations";
     var today = new Date();
     today.setHours(0, 0, 0, 0);
-
-    // default bookings
-    if (!localStorage.getItem(storageKey)) {
-        var defaultBookings = [
-            {
-                ref: "VH-2601",
-                name: "Clarissa Mendoza",
-                email: "clarissa@email.com",
-                phone: "09175551234",
-                roomId: "deluxe",
-                roomName: "Deluxe Mountain View",
-                rooms: 1,
-                guests: 2,
-                checkIn: formatDateInput(today),
-                checkOut: formatDateInput(addDays(today, 2)),
-                total: 10560,
-                status: "checked-in"
-            },
-            {
-                ref: "VH-2602",
-                name: "Rafael Soriano",
-                email: "rafael@email.com",
-                phone: "09184449876",
-                roomId: "family",
-                roomName: "Family Highland Room",
-                rooms: 1,
-                guests: 4,
-                checkIn: formatDateInput(addDays(today, 1)),
-                checkOut: formatDateInput(addDays(today, 3)),
-                total: 14300,
-                status: "confirmed"
-            }
-        ];
-        saveData(storageKey, defaultBookings);
-    }
 
     var checkInInput = document.getElementById("checkInDate");
     var checkOutInput = document.getElementById("checkOutDate");
@@ -384,20 +360,36 @@ function setupBookingPage() {
         var roomTotal = room.price * nights * numRooms;
         var weekendFee = room.price * 0.15 * weekendNights * numRooms;
 
-        // add checked add-ons
+        // add checked add-ons and track each item for the database
         var addonsTotal = 0;
+        var addonsList = [];
         var checkedAddons = bookingForm.querySelectorAll('input[name="addon"]:checked');
         for (var j = 0; j < checkedAddons.length; j++) {
-            var addon = addonPrices[checkedAddons[j].value];
+            var code = checkedAddons[j].value;
+            var addon = addonPrices[code];
+            var qty = 1;
+            var lineTotal = 0;
+
             if (addon.mode === "guest-night") {
-                addonsTotal += addon.price * numGuests * nights;
+                qty = numGuests * nights;
+                lineTotal = addon.price * qty;
             } else if (addon.mode === "guest") {
-                addonsTotal += addon.price * numGuests;
+                qty = numGuests;
+                lineTotal = addon.price * qty;
             } else if (addon.mode === "room") {
-                addonsTotal += addon.price * numRooms;
+                qty = numRooms;
+                lineTotal = addon.price * qty;
             } else {
-                addonsTotal += addon.price;
+                qty = 1;
+                lineTotal = addon.price;
             }
+
+            addonsTotal += lineTotal;
+            addonsList.push({
+                code: code,
+                qty: qty,
+                lineTotal: lineTotal
+            });
         }
 
         var subtotal = roomTotal + weekendFee + addonsTotal;
@@ -413,6 +405,7 @@ function setupBookingPage() {
             roomTotal: roomTotal,
             weekendFee: weekendFee,
             addonsTotal: addonsTotal,
+            addonsList: addonsList,
             serviceCharge: serviceCharge,
             grandTotal: grandTotal
         };
@@ -455,9 +448,19 @@ function setupBookingPage() {
         summaryBox.innerHTML = html;
     }
 
-    // display reservations table and dashboard counts
-    function displayReservations() {
-        var allBookings = loadSavedData(storageKey, []);
+    // display reservations table and dashboard counts from MySQL
+    async function displayReservations() {
+        var allBookings = [];
+        try {
+            var response = await fetch("api/get_bookings.php");
+            var result = await response.json();
+            if (result.success) {
+                allBookings = result.bookings;
+            }
+        } catch (error) {
+            console.error("Error loading reservations:", error);
+        }
+
         var totalHotelRooms = 42;
         var occupiedRooms = 0;
         var activeCount = 0;
@@ -468,11 +471,11 @@ function setupBookingPage() {
             var item = allBookings[i];
             if (item.status === "confirmed" || item.status === "checked-in") {
                 activeCount++;
-                occupiedRooms += item.rooms;
-                activeRevenue += item.total;
+                occupiedRooms += Number(item.rooms);
+                activeRevenue += Number(item.total);
             }
             if (item.status === "checked-in") {
-                checkedInGuests += item.guests;
+                checkedInGuests += Number(item.guests);
             }
         }
 
@@ -519,32 +522,40 @@ function setupBookingPage() {
         document.getElementById("reservationTable").innerHTML = tableHtml;
     }
 
-    // update booking status (check in, check out, cancel)
-    window.changeBookingStatus = function(refCode, newStatus) {
-        var allBookings = loadSavedData(storageKey, []);
-        for (var i = 0; i < allBookings.length; i++) {
-            if (allBookings[i].ref === refCode) {
-                allBookings[i].status = newStatus;
-                break;
+    // update booking status in MySQL (check in, check out, cancel)
+    window.changeBookingStatus = async function(refCode, newStatus) {
+        try {
+            var response = await fetch("api/update_status.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ref: refCode, status: newStatus })
+            });
+            var result = await response.json();
+            if (result.success) {
+                await displayReservations();
+                showMessage("Reservation <strong>" + refCode + "</strong> updated to <strong>" + newStatus.replace("-", " ") + "</strong>.", "info");
+            } else {
+                showMessage("Failed to update status.", "danger");
             }
+        } catch (error) {
+            showMessage("Server error while updating status.", "danger");
         }
-        saveData(storageKey, allBookings);
-        displayReservations();
-        showMessage("Reservation <strong>" + refCode + "</strong> updated to <strong>" + newStatus.replace("-", " ") + "</strong>.", "info");
     };
 
-    // booking lookup
+    // booking lookup from MySQL
     var lookupForm = document.getElementById("lookupForm");
     var lookupResult = document.getElementById("lookupResult");
 
-    function showGuestBooking(refCode) {
-        var allBookings = loadSavedData(storageKey, []);
+    async function showGuestBooking(refCode) {
         var found = null;
-        for (var i = 0; i < allBookings.length; i++) {
-            if (allBookings[i].ref.toUpperCase() === refCode.toUpperCase()) {
-                found = allBookings[i];
-                break;
+        try {
+            var response = await fetch("api/get_bookings.php?ref=" + encodeURIComponent(refCode));
+            var result = await response.json();
+            if (result.success && result.booking) {
+                found = result.booking;
             }
+        } catch (error) {
+            console.error("Lookup error:", error);
         }
 
         if (!found) {
@@ -574,9 +585,9 @@ function setupBookingPage() {
             '</div>';
     }
 
-    window.cancelMyBooking = function(refCode) {
-        window.changeBookingStatus(refCode, "cancelled");
-        showGuestBooking(refCode);
+    window.cancelMyBooking = async function(refCode) {
+        await window.changeBookingStatus(refCode, "cancelled");
+        await showGuestBooking(refCode);
     };
 
     if (lookupForm) {
@@ -635,21 +646,33 @@ function setupBookingPage() {
     }
 
     if (loginForm && loginModal) {
-        loginForm.addEventListener("submit", function(event) {
+        loginForm.addEventListener("submit", async function(event) {
             event.preventDefault();
             var username = document.getElementById("staffUsername").value.trim();
             var password = document.getElementById("staffPassword").value;
 
-            if (username === "admin" && password === "password_admin") {
-                sessionStorage.setItem("staffLoggedIn", "true");
-                loginError.classList.add("d-none");
-                loginForm.reset();
-                loginModal.hide();
-                updateStaffView();
-                frontDeskSection.scrollIntoView({ behavior: "smooth" });
-                showMessage("Logged in as Front Desk Staff.", "info");
-            } else {
-                loginError.textContent = "Invalid username or password.";
+            try {
+                var response = await fetch("api/staff_login.php", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: username, password: password })
+                });
+                var result = await response.json();
+
+                if (result.success) {
+                    sessionStorage.setItem("staffLoggedIn", "true");
+                    loginError.classList.add("d-none");
+                    loginForm.reset();
+                    loginModal.hide();
+                    updateStaffView();
+                    frontDeskSection.scrollIntoView({ behavior: "smooth" });
+                    showMessage("Logged in as " + cleanText(result.full_name || "Front Desk Staff") + ".", "info");
+                } else {
+                    loginError.textContent = result.message || "Invalid username or password.";
+                    loginError.classList.remove("d-none");
+                }
+            } catch (error) {
+                loginError.textContent = "Could not connect to login server.";
                 loginError.classList.remove("d-none");
             }
         });
@@ -673,8 +696,8 @@ function setupBookingPage() {
         }
     }
 
-    // submit new reservation
-    bookingForm.addEventListener("submit", function(event) {
+    // submit new reservation to MySQL
+    bookingForm.addEventListener("submit", async function(event) {
         event.preventDefault();
         var details = calculateBooking();
 
@@ -684,34 +707,46 @@ function setupBookingPage() {
             return;
         }
 
-        var refCode = "VH-" + Date.now().toString(36).toUpperCase().slice(-4);
-        var newBooking = {
-            ref: refCode,
+        var payload = {
             name: document.getElementById("guestName").value.trim(),
             email: document.getElementById("guestEmail").value.trim(),
             phone: document.getElementById("guestPhone").value.trim(),
             roomId: details.room.id,
-            roomName: details.room.name,
             rooms: details.numRooms,
             guests: details.numGuests,
             checkIn: checkInInput.value,
             checkOut: checkOutInput.value,
-            total: Math.round(details.grandTotal),
-            status: "confirmed"
+            roomTotal: details.roomTotal,
+            weekendFee: details.weekendFee,
+            addonsTotal: details.addonsTotal,
+            serviceCharge: details.serviceCharge,
+            grandTotal: Math.round(details.grandTotal),
+            addons: details.addonsList
         };
 
-        var allBookings = loadSavedData(storageKey, []);
-        allBookings.unshift(newBooking);
-        saveData(storageKey, allBookings);
+        try {
+            var response = await fetch("api/create_booking.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            var result = await response.json();
 
-        bookingForm.reset();
-        bookingForm.classList.remove("was-validated");
-        checkInInput.value = formatDateInput(addDays(today, 1));
-        checkOutInput.value = formatDateInput(addDays(today, 3));
-        updateSummary();
-        displayReservations();
-        showGuestBooking(refCode);
-        showMessage("Booking confirmed! Save your reference number: <strong>" + refCode + "</strong>.");
+            if (result.success) {
+                bookingForm.reset();
+                bookingForm.classList.remove("was-validated");
+                checkInInput.value = formatDateInput(addDays(today, 1));
+                checkOutInput.value = formatDateInput(addDays(today, 3));
+                updateSummary();
+                displayReservations();
+                showGuestBooking(result.ref);
+                showMessage("Booking confirmed! Save your reference number: <strong>" + result.ref + "</strong>.");
+            } else {
+                showMessage("Booking error: " + cleanText(result.message), "danger");
+            }
+        } catch (error) {
+            showMessage("Server error: Could not connect to the database.", "danger");
+        }
     });
 
     bookingForm.addEventListener("change", updateSummary);
@@ -723,14 +758,43 @@ function setupBookingPage() {
     displayReservations();
 }
 
-// gallery page filter and photo popup
-function setupGalleryPage() {
-    var galleryItems = document.querySelectorAll(".gallery-item");
-    if (galleryItems.length === 0) {
+// gallery page filter and photo popup (CONNECTED TO MYSQL API)
+async function setupGalleryPage() {
+    var existingItems = document.querySelectorAll(".gallery-item");
+    var galleryContainer = document.getElementById("galleryContainer") || (existingItems.length > 0 ? existingItems[0].parentElement : null);
+
+    if (!galleryContainer) {
         return;
     }
 
-    var lightboxModal = new bootstrap.Modal(document.getElementById("galleryModal"));
+    try {
+        var response = await fetch("api/get_gallery.php");
+        var result = await response.json();
+
+        if (result.success && result.photos.length > 0) {
+            var html = "";
+            for (var p = 0; p < result.photos.length; p++) {
+                var photo = result.photos[p];
+                html +=
+                    '<div class="col-md-6 col-lg-4 gallery-item" data-category="' + cleanText(photo.category) + '">' +
+                        '<div class="card info-card h-100 overflow-hidden">' +
+                            '<img src="' + cleanText(photo.filepath) + '" alt="' + cleanText(photo.title) + '" class="gallery-photo img-fluid">' +
+                            '<div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">' +
+                                '<span class="gallery-label fw-semibold small navy-text">' + cleanText(photo.title) + '</span>' +
+                                (photo.credit ? '<small class="text-muted">' + cleanText(photo.credit) + '</small>' : '') +
+                            '</div>' +
+                        '</div>' +
+                    '</div>';
+            }
+            galleryContainer.innerHTML = html;
+        }
+    } catch (error) {
+        console.error("Could not load gallery from database, keeping static items:", error);
+    }
+
+    var galleryItems = document.querySelectorAll(".gallery-item");
+    var lightboxModalEl = document.getElementById("galleryModal");
+    var lightboxModal = lightboxModalEl ? new bootstrap.Modal(lightboxModalEl) : null;
     var filterButtons = document.querySelectorAll(".filter-btn");
 
     for (var i = 0; i < filterButtons.length; i++) {
@@ -756,62 +820,46 @@ function setupGalleryPage() {
         galleryItems[m].addEventListener("click", function() {
             var photo = this.querySelector("img");
             var label = this.querySelector(".gallery-label");
-            document.getElementById("lightboxPhoto").src = photo.src;
-            document.getElementById("lightboxText").textContent = label.textContent;
-            lightboxModal.show();
+            if (lightboxModal && photo && label) {
+                document.getElementById("lightboxPhoto").src = photo.src;
+                document.getElementById("lightboxText").textContent = label.textContent;
+                lightboxModal.show();
+            }
         });
     }
 }
 
-// reviews page filter and review submission
+// reviews page filter and review submission (CONNECTED TO MYSQL API)
 function setupReviewsPage() {
     var container = document.getElementById("reviewsContainer");
     if (!container) {
         return;
     }
 
-    var storageKey = "hotelReviews";
-    if (!localStorage.getItem(storageKey)) {
-        var defaultReviews = [
-            {
-                name: "Maria Reyes",
-                type: "Couple · Quezon City",
-                room: "Deluxe Mountain View",
-                rating: 5,
-                text: "Walking distance to Session Road and Burnham Park! The fireplace lounge made our Baguio evenings unforgettable."
-            },
-            {
-                name: "Jun Dizon",
-                type: "Family · Pampanga",
-                room: "Family Highland Room",
-                rating: 5,
-                text: "Spacious room for the whole family, hot showers, and strawberry taho at breakfast. Will return for Panagbenga!"
-            },
-            {
-                name: "Angela Tan",
-                type: "Business · Makati",
-                room: "Pine Classic Room",
-                rating: 4,
-                text: "Quiet room, reliable fiber Wi-Fi for work calls, and warm Cordilleran staff who remembered my coffee order."
-            },
-            {
-                name: "Carlo Mendoza",
-                type: "Couple · Laguna",
-                room: "Session Executive Suite",
-                rating: 5,
-                text: "Panoramic city lights at night and spotless rooms. Best anniversary stay we have had up north."
-            }
-        ];
-        saveData(storageKey, defaultReviews);
-    }
-
     var ratingFilter = document.getElementById("ratingFilter");
 
-    function displayReviews() {
-        var allReviews = loadSavedData(storageKey, []);
+    async function displayReviews() {
+        var allReviews = [];
+        try {
+            var response = await fetch("api/get_reviews.php");
+            var result = await response.json();
+            if (result.success) {
+                allReviews = result.reviews;
+            }
+        } catch (error) {
+            console.error("Error loading reviews:", error);
+        }
+
+        if (allReviews.length === 0) {
+            document.getElementById("averageScore").textContent = "0.0";
+            document.getElementById("reviewCount").textContent = "0";
+            container.innerHTML = '<div class="col-12 text-center text-muted py-4">No guest reviews yet. Be the first to share your stay!</div>';
+            return;
+        }
+
         var sum = 0;
         for (var i = 0; i < allReviews.length; i++) {
-            sum += allReviews[i].rating;
+            sum += Number(allReviews[i].rating);
         }
         var average = (sum / allReviews.length).toFixed(1);
         document.getElementById("averageScore").textContent = average;
@@ -822,8 +870,8 @@ function setupReviewsPage() {
 
         for (var j = 0; j < allReviews.length; j++) {
             var review = allReviews[j];
-            if (selectedRating === "all" || review.rating === Number(selectedRating)) {
-                var stars = "★".repeat(review.rating) + "☆".repeat(5 - review.rating);
+            if (selectedRating === "all" || Number(review.rating) === Number(selectedRating)) {
+                var stars = "★".repeat(Number(review.rating)) + "☆".repeat(5 - Number(review.rating));
                 var initials = review.name.slice(0, 2).toUpperCase();
                 html +=
                     '<div class="col-md-6">' +
@@ -845,14 +893,14 @@ function setupReviewsPage() {
     }
 
     var reviewForm = document.getElementById("reviewForm");
-    reviewForm.addEventListener("submit", function(event) {
+    reviewForm.addEventListener("submit", async function(event) {
         event.preventDefault();
         if (!reviewForm.checkValidity()) {
             reviewForm.classList.add("was-validated");
             return;
         }
 
-        var newReview = {
+        var payload = {
             name: document.getElementById("reviewerName").value.trim(),
             type: document.getElementById("travelerType").value,
             room: document.getElementById("roomStayed").value,
@@ -860,22 +908,33 @@ function setupReviewsPage() {
             text: document.getElementById("reviewMessage").value.trim()
         };
 
-        var allReviews = loadSavedData(storageKey, []);
-        allReviews.unshift(newReview);
-        saveData(storageKey, allReviews);
+        try {
+            var response = await fetch("api/create_review.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            var result = await response.json();
 
-        reviewForm.reset();
-        reviewForm.classList.remove("was-validated");
-        ratingFilter.value = "all";
-        displayReviews();
-        showMessage("Salamat! Your guest review has been published.");
+            if (result.success) {
+                reviewForm.reset();
+                reviewForm.classList.remove("was-validated");
+                ratingFilter.value = "all";
+                await displayReviews();
+                showMessage("Salamat! Your guest review has been published.");
+            } else {
+                showMessage("Error: " + cleanText(result.message), "danger");
+            }
+        } catch (error) {
+            showMessage("Server error: Could not save your review.", "danger");
+        }
     });
 
     ratingFilter.addEventListener("change", displayReviews);
     displayReviews();
 }
 
-// contact page local clock and inquiry form
+// contact page local clock and inquiry form (CONNECTED TO MYSQL API)
 function setupContactPage() {
     var contactForm = document.getElementById("contactForm");
     if (!contactForm) {
@@ -903,15 +962,42 @@ function setupContactPage() {
         }
     }
 
-    contactForm.addEventListener("submit", function(event) {
+    contactForm.addEventListener("submit", async function(event) {
         event.preventDefault();
         if (!contactForm.checkValidity()) {
             contactForm.classList.add("was-validated");
             return;
         }
-        var sender = document.getElementById("senderName").value.trim();
-        contactForm.reset();
-        contactForm.classList.remove("was-validated");
-        showMessage("Thank you, <strong>" + cleanText(sender) + "</strong>! Your inquiry has been sent to our Baguio front desk.");
+
+        var senderInput = document.getElementById("senderName");
+        var emailInput = document.getElementById("senderEmail") || contactForm.querySelector('input[type="email"]');
+        var topicInput = document.getElementById("inquiryTopic") || contactForm.querySelector("select");
+        var messageInput = document.getElementById("inquiryMessage") || contactForm.querySelector("textarea");
+
+        var payload = {
+            name: senderInput ? senderInput.value.trim() : "",
+            email: emailInput ? emailInput.value.trim() : "",
+            topic: topicInput ? topicInput.value : "General Inquiry",
+            message: messageInput ? messageInput.value.trim() : ""
+        };
+
+        try {
+            var response = await fetch("api/create_inquiry.php", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            var result = await response.json();
+
+            if (result.success) {
+                contactForm.reset();
+                contactForm.classList.remove("was-validated");
+                showMessage("Thank you, <strong>" + cleanText(payload.name) + "</strong>! Your inquiry has been sent to our Baguio front desk.");
+            } else {
+                showMessage("Error: " + cleanText(result.message), "danger");
+            }
+        } catch (error) {
+            showMessage("Server error: Could not send your inquiry.", "danger");
+        }
     });
 }
