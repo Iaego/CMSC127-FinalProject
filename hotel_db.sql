@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 02, 2026 at 10:11 AM
+-- Generation Time: Dec 02, 2026 at 04:00 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -29,22 +29,22 @@ SET time_zone = "+00:00";
 
 CREATE TABLE `addon` (
   `addon_id` int(11) NOT NULL,
-  `name` varchar(50) NOT NULL,
   `code` varchar(50) NOT NULL,
+  `name` varchar(50) NOT NULL,
   `description` varchar(50) NOT NULL,
   `price` float NOT NULL,
-  `pricing_mode` enum('Per_guest_night','Per_booking','Per_room','Per_guest') NOT NULL
+  `pricing_mode` enum('per_guest_night','per_booking','per_room','per_guest') NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `addon`
 --
 
-INSERT INTO `addon` (`addon_id`, `name`, `code`, `description`, `price`, `pricing_mode`) VALUES
-(1, 'Breakfast Buffet', 'breakfast', 'Breakfast Buffet', 450, 'Per_guest_night'),
-(2, 'Bus Terminal Shuttle', 'shuttle', 'Bus Terminal Shuttle', 900, 'Per_booking'),
-(3, 'Late Check-out 4 PM', 'late', 'Late Check-out 4 PM', 1000, 'Per_room'),
-(4, 'Baguio City Tour', 'tour', 'Baguio City Tour', 1800, 'Per_guest');
+INSERT INTO `addon` (`addon_id`, `code`, `name`, `description`, `price`, `pricing_mode`) VALUES
+(1, 'breakfast', 'Breakfast Buffet', 'Breakfast Buffet', 450, 'per_guest_night'),
+(2, 'shuttle', 'Bus Terminal Shuttle', 'Bus Terminal Shuttle', 900, 'per_booking'),
+(3, 'late', 'Late Check-out 4 PM', 'Late Check-out 4 PM', 1000, 'per_room'),
+(4, 'tour', 'Baguio City Tour', 'Baguio City Tour', 1800, 'per_guest');
 
 -- --------------------------------------------------------
 
@@ -54,10 +54,10 @@ INSERT INTO `addon` (`addon_id`, `name`, `code`, `description`, `price`, `pricin
 
 CREATE TABLE `booking` (
   `booking_id` int(11) NOT NULL,
-  `room_type_id` int(11) NOT NULL,
   `reference_no` varchar(50) NOT NULL,
-  `check_in_date` date NOT NULL,
   `guest_id` int(11) NOT NULL,
+  `room_type_id` int(11) NOT NULL,
+  `check_in_date` date NOT NULL,
   `check_out_date` date NOT NULL,
   `num_guests` int(11) NOT NULL,
   `num_rooms` int(11) NOT NULL,
@@ -76,8 +76,8 @@ CREATE TABLE `booking` (
 -- Dumping data for table `booking`
 --
 
-INSERT INTO `booking` (`booking_id`, `room_type_id`, `reference_no`, `check_in_date`, `guest_id`, `check_out_date`, `num_guests`, `num_rooms`, `status`, `room_subtotal`, `weekend_surcharge`, `addons_total`, `service_charge`, `total_amount`, `created_at`, `cancelled_at`, `handled_by`) VALUES
-(1, 1, 'VH-8AC7', '2026-12-02', 1, '2026-12-04', 2, 1, 'confirmed', 6400, 0, 0, 640, 7040, '2026-12-01 14:45:04', NULL, NULL);
+INSERT INTO `booking` (`booking_id`, `reference_no`, `guest_id`, `room_type_id`, `check_in_date`, `check_out_date`, `num_guests`, `num_rooms`, `status`, `room_subtotal`, `weekend_surcharge`, `addons_total`, `service_charge`, `total_amount`, `created_at`, `cancelled_at`, `handled_by`) VALUES
+(1, 'VH-8AC7', 1, 1, '2026-12-02', '2026-12-04', 2, 1, 'confirmed', 6400, 0, 0, 640, 7040, '2026-12-01 14:45:04', NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -89,7 +89,7 @@ CREATE TABLE `booking_addon` (
   `booking_id` int(11) NOT NULL,
   `addon_id` int(11) NOT NULL,
   `quantity` int(11) NOT NULL DEFAULT 1,
-  `unit_price` decimal(10,2) NOT NULL,
+  `unit_price_at_booking` decimal(10,2) NOT NULL,
   `line_total` decimal(10,2) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -113,8 +113,8 @@ CREATE TABLE `booking_room` (
 CREATE TABLE `gallery_photo` (
   `photo_id` int(11) NOT NULL,
   `title` varchar(50) NOT NULL,
-  `category` enum('Rooms & Views','Dining','Explore Baguio','Festivals & Heritage') NOT NULL,
-  `filepath` varchar(100) NOT NULL,
+  `category` enum('rooms & views','dining','explore baguio','festivals & heritage') NOT NULL,
+  `file_path` varchar(100) NOT NULL,
   `credit` varchar(50) NOT NULL,
   `license` varchar(50) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -174,7 +174,7 @@ CREATE TABLE `payment` (
   `payment_id` int(11) NOT NULL,
   `booking_id` int(11) NOT NULL,
   `amount` float NOT NULL,
-  `method` enum('Cash','Gcash','Card') NOT NULL,
+  `method` enum('cash','gcash','card') NOT NULL,
   `paid_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -293,7 +293,8 @@ INSERT INTO `staff` (`staff_id`, `username`, `password_hash`, `full_name`, `role
 -- Indexes for table `addon`
 --
 ALTER TABLE `addon`
-  ADD PRIMARY KEY (`addon_id`);
+  ADD PRIMARY KEY (`addon_id`),
+  ADD UNIQUE KEY `uq_addon_code` (`code`);
 
 --
 -- Indexes for table `booking`
@@ -364,19 +365,22 @@ ALTER TABLE `review`
 --
 ALTER TABLE `room`
   ADD PRIMARY KEY (`room_id`),
-  ADD KEY `room_type_id` (`room_type_id`);
+  ADD UNIQUE KEY `uq_room_number` (`room_number`),
+  ADD UNIQUE KEY `uq_room_type_id` (`room_type_id`);
 
 --
 -- Indexes for table `room_type`
 --
 ALTER TABLE `room_type`
-  ADD PRIMARY KEY (`room_type_id`);
+  ADD PRIMARY KEY (`room_type_id`),
+  ADD UNIQUE KEY `uq_room_type_code` (`code`);
 
 --
 -- Indexes for table `staff`
 --
 ALTER TABLE `staff`
-  ADD PRIMARY KEY (`staff_id`);
+  ADD PRIMARY KEY (`staff_id`),
+  ADD UNIQUE KEY `uq_staff_username` (`username`);
 
 --
 -- AUTO_INCREMENT for dumped tables
