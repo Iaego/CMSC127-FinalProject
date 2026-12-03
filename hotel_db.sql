@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 02, 2026 at 04:00 PM
+-- Generation Time: Dec 03, 2026 at 07:11 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -294,7 +294,8 @@ INSERT INTO `staff` (`staff_id`, `username`, `password_hash`, `full_name`, `role
 --
 ALTER TABLE `addon`
   ADD PRIMARY KEY (`addon_id`),
-  ADD UNIQUE KEY `uq_addon_code` (`code`);
+  ADD UNIQUE KEY `uq_addon_code` (`code`),
+  ADD UNIQUE KEY `addon_id` (`addon_id`);
 
 --
 -- Indexes for table `booking`
@@ -324,7 +325,8 @@ ALTER TABLE `booking_room`
 -- Indexes for table `gallery_photo`
 --
 ALTER TABLE `gallery_photo`
-  ADD PRIMARY KEY (`photo_id`);
+  ADD PRIMARY KEY (`photo_id`),
+  ADD UNIQUE KEY `photo_id` (`photo_id`);
 
 --
 -- Indexes for table `guest`
@@ -366,21 +368,23 @@ ALTER TABLE `review`
 ALTER TABLE `room`
   ADD PRIMARY KEY (`room_id`),
   ADD UNIQUE KEY `uq_room_number` (`room_number`),
-  ADD UNIQUE KEY `uq_room_type_id` (`room_type_id`);
+  ADD KEY `idx_room_type_id` (`room_type_id`);
 
 --
 -- Indexes for table `room_type`
 --
 ALTER TABLE `room_type`
   ADD PRIMARY KEY (`room_type_id`),
-  ADD UNIQUE KEY `uq_room_type_code` (`code`);
+  ADD UNIQUE KEY `uq_room_type_code` (`code`),
+  ADD UNIQUE KEY `room_type_id` (`room_type_id`);
 
 --
 -- Indexes for table `staff`
 --
 ALTER TABLE `staff`
   ADD PRIMARY KEY (`staff_id`),
-  ADD UNIQUE KEY `uq_staff_username` (`username`);
+  ADD UNIQUE KEY `uq_staff_username` (`username`),
+  ADD UNIQUE KEY `staff_id` (`staff_id`);
 
 --
 -- AUTO_INCREMENT for dumped tables
