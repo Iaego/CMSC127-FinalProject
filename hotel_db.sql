@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 01, 2026 at 09:45 AM
+-- Generation Time: Dec 03, 2026 at 07:25 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -29,22 +29,24 @@ SET time_zone = "+00:00";
 
 CREATE TABLE `addon` (
   `addon_id` int(11) NOT NULL,
-  `name` varchar(50) NOT NULL,
   `code` varchar(50) NOT NULL,
+  `name` varchar(50) NOT NULL,
   `description` varchar(50) NOT NULL,
-  `price` float NOT NULL,
-  `pricing_mode` enum('Per_guest_night','Per_booking','Per_room','Per_guest') NOT NULL
+  `price` decimal(10,2) NOT NULL,
+  `pricing_mode` enum('per_guest_night','per_booking','per_room','per_guest') NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `addon`
 --
 
-INSERT INTO `addon` (`addon_id`, `name`, `code`, `description`, `price`, `pricing_mode`) VALUES
-(1, 'Breakfast Buffet', 'breakfast', 'Breakfast Buffet', 450, 'Per_guest_night'),
-(2, 'Bus Terminal Shuttle', 'shuttle', 'Bus Terminal Shuttle', 900, 'Per_booking'),
-(3, 'Late Check-out 4 PM', 'late', 'Late Check-out 4 PM', 1000, 'Per_room'),
-(4, 'Baguio City Tour', 'tour', 'Baguio City Tour', 1800, 'Per_guest');
+INSERT INTO `addon` (`addon_id`, `code`, `name`, `description`, `price`, `pricing_mode`) VALUES
+(1, 'breakfast', 'Breakfast Buffet', 'Breakfast Buffet', 450.00, 'per_guest_night'),
+(2, 'shuttle', 'Bus Terminal Shuttle', 'Bus Terminal Shuttle', 900.00, 'per_booking'),
+(3, 'late', 'Late Check-out 4 PM', 'Late Check-out 4 PM', 1000.00, 'per_room'),
+(4, 'tour', 'Baguio City Tour', 'Baguio City Tour', 1800.00, 'per_guest'),
+(5, 'massage', 'Hilot Massage', 'Traditional Cordilleran Hilot Massage', 1500.00, 'per_guest'),
+(6, 'hall', 'Function Hall', 'Private Function Hall Rental', 12000.00, 'per_booking');
 
 -- --------------------------------------------------------
 
@@ -54,30 +56,31 @@ INSERT INTO `addon` (`addon_id`, `name`, `code`, `description`, `price`, `pricin
 
 CREATE TABLE `booking` (
   `booking_id` int(11) NOT NULL,
-  `room_type_id` int(11) NOT NULL,
   `reference_no` varchar(50) NOT NULL,
-  `check_in_date` date NOT NULL,
   `guest_id` int(11) NOT NULL,
+  `room_type_id` int(11) NOT NULL,
+  `check_in_date` date NOT NULL,
   `check_out_date` date NOT NULL,
   `num_guests` int(11) NOT NULL,
   `num_rooms` int(11) NOT NULL,
   `status` enum('confirmed','checked-in','completed','cancelled') NOT NULL DEFAULT 'confirmed',
-  `room_subtotal` float NOT NULL,
-  `weekend_surcharge` float NOT NULL,
-  `addons_total` float NOT NULL,
-  `service_charge` float NOT NULL,
-  `total_amount` float NOT NULL,
+  `room_subtotal` decimal(10,2) NOT NULL,
+  `weekend_surcharge` decimal(10,2) NOT NULL,
+  `addons_total` decimal(10,2) NOT NULL,
+  `service_charge` decimal(10,2) NOT NULL,
+  `total_amount` decimal(10,2) NOT NULL,
   `created_at` datetime NOT NULL,
   `cancelled_at` datetime DEFAULT NULL,
-  `handled_by` int(11) DEFAULT NULL
+  `handled_by` int(11) DEFAULT NULL,
+  CONSTRAINT `chk_booking_dates` CHECK (`check_out_date` > `check_in_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `booking`
 --
 
-INSERT INTO `booking` (`booking_id`, `room_type_id`, `reference_no`, `check_in_date`, `guest_id`, `check_out_date`, `num_guests`, `num_rooms`, `status`, `room_subtotal`, `weekend_surcharge`, `addons_total`, `service_charge`, `total_amount`, `created_at`, `cancelled_at`, `handled_by`) VALUES
-(1, 1, 'VH-8AC7', '2026-12-02', 1, '2026-12-04', 2, 1, 'confirmed', 6400, 0, 0, 640, 7040, '2026-12-01 14:45:04', NULL, NULL);
+INSERT INTO `booking` (`booking_id`, `reference_no`, `guest_id`, `room_type_id`, `check_in_date`, `check_out_date`, `num_guests`, `num_rooms`, `status`, `room_subtotal`, `weekend_surcharge`, `addons_total`, `service_charge`, `total_amount`, `created_at`, `cancelled_at`, `handled_by`) VALUES
+(1, 'VH-8AC7', 1, 1, '2026-12-02', '2026-12-04', 2, 1, 'confirmed', 6400.00, 0.00, 0.00, 640.00, 7040.00, '2026-12-01 14:45:04', NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -87,10 +90,10 @@ INSERT INTO `booking` (`booking_id`, `room_type_id`, `reference_no`, `check_in_d
 
 CREATE TABLE `booking_addon` (
   `booking_id` int(11) NOT NULL,
-  `quantity` int(11) NOT NULL,
-  `unit_price_at_booking` float NOT NULL,
-  `line_total` float NOT NULL,
-  `addon_id` int(11) NOT NULL
+  `addon_id` int(11) NOT NULL,
+  `quantity` int(11) NOT NULL DEFAULT 1,
+  `unit_price_at_booking` decimal(10,2) NOT NULL,
+  `line_total` decimal(10,2) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -113,8 +116,8 @@ CREATE TABLE `booking_room` (
 CREATE TABLE `gallery_photo` (
   `photo_id` int(11) NOT NULL,
   `title` varchar(50) NOT NULL,
-  `category` enum('Rooms & Views','Dining','Explore Baguio','Festivals & Heritage') NOT NULL,
-  `filepath` varchar(100) NOT NULL,
+  `category` enum('rooms & views','dining','explore baguio','festivals & heritage') NOT NULL,
+  `file_path` varchar(100) NOT NULL,
   `credit` varchar(50) NOT NULL,
   `license` varchar(50) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -151,9 +154,9 @@ CREATE TABLE `inquiry` (
   `handled_by` int(11) DEFAULT NULL,
   `sender_name` varchar(50) NOT NULL,
   `email` varchar(50) NOT NULL,
-  `topic` varchar(100) NOT NULL,
+  `topic` enum('room_reservation','group_booking','shuttle_tour','other') NOT NULL,
   `message` text NOT NULL,
-  `status` varchar(30) NOT NULL DEFAULT 'new',
+  `status` enum('new','replied','closed') NOT NULL DEFAULT 'new',
   `created_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -162,7 +165,7 @@ CREATE TABLE `inquiry` (
 --
 
 INSERT INTO `inquiry` (`inquiry_id`, `handled_by`, `sender_name`, `email`, `topic`, `message`, `status`, `created_at`) VALUES
-(1, NULL, 'Justin Reuben', 'jblicayan1@up.edu.ph', 'Room reservation', 'Wituwiturde', 'new', '2026-12-01 15:49:57');
+(1, NULL, 'Justin Reuben', 'jblicayan1@up.edu.ph', 'room_reservation', 'Wituwiturde', 'new', '2026-12-01 15:49:57');
 
 -- --------------------------------------------------------
 
@@ -173,8 +176,8 @@ INSERT INTO `inquiry` (`inquiry_id`, `handled_by`, `sender_name`, `email`, `topi
 CREATE TABLE `payment` (
   `payment_id` int(11) NOT NULL,
   `booking_id` int(11) NOT NULL,
-  `amount` float NOT NULL,
-  `method` enum('Cash','Gcash','Card') NOT NULL,
+  `amount` decimal(10,2) NOT NULL,
+  `method` enum('cash','gcash','card') NOT NULL,
   `paid_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -187,9 +190,18 @@ CREATE TABLE `payment` (
 CREATE TABLE `rate_policy` (
   `policy_id` int(11) NOT NULL,
   `name` varchar(50) NOT NULL,
-  `value` float NOT NULL,
+  `value` decimal(10,2) NOT NULL,
   `description` text NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `rate_policy`
+--
+
+INSERT INTO `rate_policy` (`policy_id`, `name`, `value`, `description`) VALUES
+(1, 'weekend_surcharge', 0.15, '15% surcharge on Friday and Saturday nights'),
+(2, 'service_charge', 0.10, '10% hotel service charge'),
+(3, 'free_cancellation_hours', 72.00, '72-hour free cancellation window before check-in');
 
 -- --------------------------------------------------------
 
@@ -200,13 +212,14 @@ CREATE TABLE `rate_policy` (
 CREATE TABLE `review` (
   `review_id` int(11) NOT NULL,
   `reviewer_name` varchar(50) NOT NULL,
-  `traveler_type` varchar(100) NOT NULL,
+  `traveler_type` enum('couple','family','solo','business','barkada') NOT NULL,
   `rating` int(11) NOT NULL,
   `message` text DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `is_published` tinyint(1) NOT NULL DEFAULT 1,
   `room_type_id` int(11) DEFAULT NULL,
-  `booking_id` int(11) DEFAULT NULL
+  `booking_id` int(11) DEFAULT NULL,
+  CONSTRAINT `chk_review_rating` CHECK (`rating` BETWEEN 1 AND 5)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -214,11 +227,11 @@ CREATE TABLE `review` (
 --
 
 INSERT INTO `review` (`review_id`, `reviewer_name`, `traveler_type`, `rating`, `message`, `created_at`, `is_published`, `room_type_id`, `booking_id`) VALUES
-(1, 'Maria Reyes', 'Couple ? Quezon City', 5, 'Walking distance to Session Road and Burnham Park! The fireplace lounge made our Baguio evenings unforgettable.', '2026-12-01 15:23:57', 1, 2, NULL),
-(2, 'Jun Dizon', 'Family ? Pampanga', 5, 'Spacious room for the whole family, hot showers, and strawberry taho at breakfast. Will return for Panagbenga!', '2026-12-01 15:23:57', 1, 3, NULL),
-(3, 'Angela Tan', 'Business ? Makati', 4, 'Quiet room, reliable fiber Wi-Fi for work calls, and warm Cordilleran staff who remembered my coffee order.', '2026-12-01 15:23:57', 1, 1, NULL),
-(4, 'Carlo Mendoza', 'Couple ? Laguna', 5, 'Panoramic city lights at night and spotless rooms. Best anniversary stay we have had up north.', '2026-12-01 15:23:59', 1, 4, NULL),
-(9, 'Justin Licayan', 'Solo', 5, 'Grabe ang ganda pero bakit may tax sa kape :<', '2026-12-01 15:41:07', 1, 3, NULL);
+(1, 'Maria Reyes', 'couple', 5, 'Walking distance to Session Road and Burnham Park! The fireplace lounge made our Baguio evenings unforgettable.', '2026-12-01 15:23:57', 1, 2, NULL),
+(2, 'Jun Dizon', 'family', 5, 'Spacious room for the whole family, hot showers, and strawberry taho at breakfast. Will return for Panagbenga!', '2026-12-01 15:23:57', 1, 3, NULL),
+(3, 'Angela Tan', 'business', 4, 'Quiet room, reliable fiber Wi-Fi for work calls, and warm Cordilleran staff who remembered my coffee order.', '2026-12-01 15:23:57', 1, 1, NULL),
+(4, 'Carlo Mendoza', 'couple', 5, 'Panoramic city lights at night and spotless rooms. Best anniversary stay we have had up north.', '2026-12-01 15:23:59', 1, 4, NULL),
+(9, 'Justin Licayan', 'solo', 5, 'Grabe ang ganda pero bakit may tax sa kape :<', '2026-12-01 15:41:07', 1, 3, NULL);
 
 -- --------------------------------------------------------
 
@@ -293,7 +306,9 @@ INSERT INTO `staff` (`staff_id`, `username`, `password_hash`, `full_name`, `role
 -- Indexes for table `addon`
 --
 ALTER TABLE `addon`
-  ADD PRIMARY KEY (`addon_id`);
+  ADD PRIMARY KEY (`addon_id`),
+  ADD UNIQUE KEY `uq_addon_code` (`code`),
+  ADD UNIQUE KEY `addon_id` (`addon_id`);
 
 --
 -- Indexes for table `booking`
@@ -309,21 +324,22 @@ ALTER TABLE `booking`
 -- Indexes for table `booking_addon`
 --
 ALTER TABLE `booking_addon`
-  ADD PRIMARY KEY (`booking_id`),
-  ADD UNIQUE KEY `addon_id` (`addon_id`);
+  ADD PRIMARY KEY (`booking_id`,`addon_id`),
+  ADD KEY `idx_addon_id` (`addon_id`);
 
 --
 -- Indexes for table `booking_room`
 --
 ALTER TABLE `booking_room`
-  ADD UNIQUE KEY `room_id` (`room_id`),
-  ADD UNIQUE KEY `booking_id` (`booking_id`);
+  ADD PRIMARY KEY (`room_id`,`booking_id`),
+  ADD KEY `idx_booking_id` (`booking_id`);
 
 --
 -- Indexes for table `gallery_photo`
 --
 ALTER TABLE `gallery_photo`
-  ADD PRIMARY KEY (`photo_id`);
+  ADD PRIMARY KEY (`photo_id`),
+  ADD UNIQUE KEY `photo_id` (`photo_id`);
 
 --
 -- Indexes for table `guest`
@@ -364,19 +380,24 @@ ALTER TABLE `review`
 --
 ALTER TABLE `room`
   ADD PRIMARY KEY (`room_id`),
-  ADD KEY `room_type_id` (`room_type_id`);
+  ADD UNIQUE KEY `uq_room_number` (`room_number`),
+  ADD KEY `idx_room_type_id` (`room_type_id`);
 
 --
 -- Indexes for table `room_type`
 --
 ALTER TABLE `room_type`
-  ADD PRIMARY KEY (`room_type_id`);
+  ADD PRIMARY KEY (`room_type_id`),
+  ADD UNIQUE KEY `uq_room_type_code` (`code`),
+  ADD UNIQUE KEY `room_type_id` (`room_type_id`);
 
 --
 -- Indexes for table `staff`
 --
 ALTER TABLE `staff`
-  ADD PRIMARY KEY (`staff_id`);
+  ADD PRIMARY KEY (`staff_id`),
+  ADD UNIQUE KEY `uq_staff_username` (`username`),
+  ADD UNIQUE KEY `staff_id` (`staff_id`);
 
 --
 -- AUTO_INCREMENT for dumped tables
@@ -386,13 +407,19 @@ ALTER TABLE `staff`
 -- AUTO_INCREMENT for table `addon`
 --
 ALTER TABLE `addon`
-  MODIFY `addon_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `addon_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT for table `booking`
 --
 ALTER TABLE `booking`
-  MODIFY `booking_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `booking_id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `gallery_photo`
+--
+ALTER TABLE `gallery_photo`
+  MODIFY `photo_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `guest`
@@ -407,10 +434,22 @@ ALTER TABLE `inquiry`
   MODIFY `inquiry_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
+-- AUTO_INCREMENT for table `payment`
+--
+ALTER TABLE `payment`
+  MODIFY `payment_id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `rate_policy`
+--
+ALTER TABLE `rate_policy`
+  MODIFY `policy_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+
+--
 -- AUTO_INCREMENT for table `review`
 --
 ALTER TABLE `review`
-  MODIFY `review_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `review_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `room`
@@ -446,15 +485,15 @@ ALTER TABLE `booking`
 -- Constraints for table `booking_addon`
 --
 ALTER TABLE `booking_addon`
-  ADD CONSTRAINT `booking_addon_ibfk_1` FOREIGN KEY (`booking_id`) REFERENCES `booking` (`booking_id`),
-  ADD CONSTRAINT `fk_ba_addon` FOREIGN KEY (`addon_id`) REFERENCES `addon` (`addon_id`);
+  ADD CONSTRAINT `fk_booking_addon_addon` FOREIGN KEY (`addon_id`) REFERENCES `addon` (`addon_id`),
+  ADD CONSTRAINT `fk_booking_addon_booking` FOREIGN KEY (`booking_id`) REFERENCES `booking` (`booking_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `booking_room`
 --
 ALTER TABLE `booking_room`
-  ADD CONSTRAINT `booking_room_ibfk_1` FOREIGN KEY (`room_id`) REFERENCES `room` (`room_id`),
-  ADD CONSTRAINT `booking_room_ibfk_2` FOREIGN KEY (`booking_id`) REFERENCES `booking` (`booking_id`);
+  ADD CONSTRAINT `fk_booking_room_booking` FOREIGN KEY (`booking_id`) REFERENCES `booking` (`booking_id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_booking_room_room` FOREIGN KEY (`room_id`) REFERENCES `room` (`room_id`);
 
 --
 -- Constraints for table `inquiry`
