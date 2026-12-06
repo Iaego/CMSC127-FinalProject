@@ -272,43 +272,104 @@
 	}
 
 	if (isset($_POST['update_booking_status'])) {
+		// only logged-in staff can change a booking, and only from the dashboard form
+		require_once 'auth.php';
+		$staff = require_staff();
+		check_csrf();
 		include('conn.php');
 
-		$refCode = trim($_POST['refCode']);
-		// TODO: should we validate refCode here? or rekta query na
-		$status = $_POST['status'];
-
-		// Check if booking exists
-		$stmt_select = mysqli_prepare(
-			$connection,
-			"SELECT COUNT(*) FROM booking WHERE reference_no = ?"
-		);
-		mysqli_stmt_bind_param(
-			$stmt_select,
-			"s",
-			$refCode
-		);
-		mysqli_stmt_execute($stmt_select);
-
-		if ((int) $mysqli_stmt_get_result(stmt_select) != 1) {
-			// TODO: redirect to admin dashboard
+		// send the staff member back to the dashboard with a message
+		$backToDashboard = function ($query, $anchor) {
+			header("Location: admin.php?$query#$anchor");
 			exit;
+		};
+
+		if (!can('today') && !can('bookings')) {
+			$backToDashboard('error=not_allowed', 'today');
 		}
 
-		// Update the status
-		$stmt_update = mysqli_prepare(
-			$connection,
-			"UPDATE booking SET status = ? WHERE reference_no = ?"
-		);
+		$refCode = trim($_POST['refCode'] ?? '');
+		$status = $_POST['status'] ?? '';
 
-		mysqli_stmt_bind_param(
-			$stmt_update,
-			"ss",
-			$status, $refCode
-		);
+		// the only moves allowed: confirmed -> checked-in / cancelled, checked-in -> completed
+		$requiredStatus = ['checked-in' => 'confirmed', 'cancelled' => 'confirmed', 'completed' => 'checked-in'][$status] ?? null;
+		if ($refCode === '' || !$requiredStatus) {
+			$backToDashboard('error=bad_status', 'bookings');
+		}
 
-		$result = mysqli_stmt_execute($stmt_update);
+		// several tables change together, so they all succeed or none do
+		mysqli_begin_transaction($connection);
+		try {
+			// Check if booking exists (FOR UPDATE locks it so two staff can't change it at the same time)
+			$stmt_select = mysqli_prepare(
+				$connection,
+				"SELECT booking_id, status, room_type_id, num_rooms FROM booking WHERE reference_no = ? FOR UPDATE"
+			);
+			mysqli_stmt_bind_param($stmt_select, "s", $refCode);
+			mysqli_stmt_execute($stmt_select);
+			$booking = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_select));
+
+			if (!$booking || $booking['status'] !== $requiredStatus) {
+				mysqli_rollback($connection);
+				$backToDashboard('error=bad_status', 'bookings');
+			}
+			$bookingId = (int) $booking['booking_id'];
+
+			if ($status === 'checked-in') {
+				// assign specific available rooms of the booked type
+				$stmt_rooms = mysqli_prepare(
+					$connection,
+					"SELECT room_id FROM room WHERE room_type_id = ? AND status = 'available'
+					 ORDER BY floor, room_number LIMIT ? FOR UPDATE"
+				);
+				mysqli_stmt_bind_param($stmt_rooms, "ii", $booking['room_type_id'], $booking['num_rooms']);
+				mysqli_stmt_execute($stmt_rooms);
+				$roomIds = array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt_rooms), MYSQLI_ASSOC), 'room_id');
+
+				if (count($roomIds) < (int) $booking['num_rooms']) {
+					mysqli_rollback($connection);
+					$backToDashboard('error=no_rooms', 'today');
+				}
+
+				$stmt_link = mysqli_prepare($connection, "INSERT INTO booking_room (room_id, booking_id) VALUES (?, ?)");
+				$stmt_occupy = mysqli_prepare($connection, "UPDATE room SET status = 'occupied' WHERE room_id = ?");
+				foreach ($roomIds as $roomId) {
+					mysqli_stmt_bind_param($stmt_link, "ii", $roomId, $bookingId);
+					mysqli_stmt_execute($stmt_link);
+					mysqli_stmt_bind_param($stmt_occupy, "i", $roomId);
+					mysqli_stmt_execute($stmt_occupy);
+				}
+			}
+
+			if ($status === 'completed') {
+				// the guest left: their rooms become available again
+				$stmt_free = mysqli_prepare(
+					$connection,
+					"UPDATE room SET status = 'available'
+					 WHERE room_id IN (SELECT room_id FROM booking_room WHERE booking_id = ?)"
+				);
+				mysqli_stmt_bind_param($stmt_free, "i", $bookingId);
+				mysqli_stmt_execute($stmt_free);
+			}
+
+			// Update the status (and remember which staff member did it)
+			$stmt_update = mysqli_prepare(
+				$connection,
+				"UPDATE booking
+				 SET status = ?, handled_by = ?,
+				     cancelled_at = IF(? = 'cancelled', NOW(), cancelled_at)
+				 WHERE booking_id = ?"
+			);
+			mysqli_stmt_bind_param($stmt_update, "sisi", $status, $staff['id'], $status, $bookingId);
+			mysqli_stmt_execute($stmt_update);
+
+			mysqli_commit($connection);
+		} catch (mysqli_sql_exception $e) {
+			mysqli_rollback($connection);
+			$backToDashboard('error=failed', 'today');
+		}
+
 		// Return result to admin dashboard
-		exit;
+		$backToDashboard("msg=$status", $status === 'cancelled' ? 'bookings' : 'today');
 	}
 ?>

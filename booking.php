@@ -306,17 +306,21 @@
                         <h2 class="modal-title h6 mb-0 text-white"><i class="bi bi-shield-lock me-2"></i>Staff Login</h2>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form id="staffLoginForm">
+                    <form id="staffLoginForm" action="login.php" method="POST">
                         <div class="modal-body">
-                            <div id="loginError" class="alert alert-danger py-2 small d-none"></div>
+                            <?php if (isset($_GET['login_error'])): ?>
+                                <div id="loginError" class="alert alert-danger py-2 small">Invalid username or password.</div>
+                            <?php elseif (isset($_GET['login'])): ?>
+                                <div id="loginError" class="alert alert-warning py-2 small">Please log in to open the staff dashboard.</div>
+                            <?php endif; ?>
                             <div class="mb-3">
                                 <label for="staffUsername" class="form-label small fw-semibold">Username</label>
-                                <input type="text" id="staffUsername" class="form-control" placeholder="Enter username" required>
+                                <input type="text" id="staffUsername" name="staffUsername" class="form-control" placeholder="Enter username" autocomplete="username" required>
                             </div>
                             <div class="mb-2">
                                 <label for="staffPassword" class="form-label small fw-semibold">Password</label>
                                 <div class="input-group">
-                                    <input type="password" id="staffPassword" class="form-control" placeholder="Enter password" required>
+                                    <input type="password" id="staffPassword" name="staffPassword" class="form-control" placeholder="Enter password" autocomplete="current-password" required>
                                     <button type="button" id="toggleStaffPassword" class="btn btn-outline-secondary btn-sm">Show</button>
                                 </div>
                             </div>
